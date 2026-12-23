@@ -1,13 +1,14 @@
 export const icons = {
   waveMark: `<svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
-    <rect width="36" height="36" rx="11" fill="url(#kd-grad)"/>
-    <path d="M7 20.5c2.5-2.8 5-2.8 7.5 0s5 2.8 7.5 0 4.5-2.8 7 0" stroke="#FAF7F2" stroke-width="2.4" stroke-linecap="round"/>
-    <path d="M9.5 14.2c1.8-1.9 3.6-1.9 5.4 0s3.6 1.9 5.4 0 3.4-1.9 5.2 0" stroke="#F4CFA8" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="25.5" cy="10.5" r="2.2" fill="#F4CFA8"/>
+    <rect width="36" height="36" rx="11" fill="url(#k2u-grad)"/>
+    <path d="M7.5 22.8c2.8-2.4 5.5-2.4 8.3 0s5.5 2.4 8.3 0 3.2-1.8 4.4-1.8" stroke="#8ED1DB" stroke-width="1.9" stroke-linecap="round"/>
+    <path d="M10.5 16.5C13.5 11.2 22.5 11.2 25.5 16.5" stroke="#F4CFA8" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="1.5 3.2"/>
+    <circle cx="10.2" cy="17.2" r="2.6" fill="#FAF7F2"/>
+    <circle cx="25.8" cy="17.2" r="2.6" fill="#E98862"/>
     <defs>
-      <linearGradient id="kd-grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <linearGradient id="k2u-grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
         <stop stop-color="#0E5A6B"/>
-        <stop offset="1" stop-color="#19424E"/>
+        <stop offset="1" stop-color="#173D47"/>
       </linearGradient>
     </defs>
   </svg>`,

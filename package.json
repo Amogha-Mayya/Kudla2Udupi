@@ -1,7 +1,7 @@
 {
-  "name": "karavali-drift",
-  "version": "1.0.0",
-  "description": "Anonymous IP-matched message drift and live chat app for Tulunadu (Udupi, Mangalore, Kasaragod).",
+  "name": "kudla2udupi",
+  "version": "1.1.0",
+  "description": "Kudla2Udupi (Mangalore2Udupi) — Anonymous IP-matched notes and live coastal chat for Tulunadu (Udupi, Mangalore, Kasaragod).",
   "type": "module",
   "main": "server.js",
   "scripts": {
@@ -9,6 +9,17 @@
     "dev": "node --watch server.js",
     "test": "node tests/smoke.test.js"
   },
+  "keywords": [
+    "udupi",
+    "mangalore",
+    "kudla",
+    "tulunadu",
+    "anonymous-chat",
+    "karavali",
+    "nodejs",
+    "sse"
+  ],
+  "license": "MIT",
   "engines": {
     "node": ">=18.0.0"
   }

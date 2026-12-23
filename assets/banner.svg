@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B3E4A"/>
+      <stop offset="55%" stop-color="#0E5A6B"/>
+      <stop offset="100%" stop-color="#194B57"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.82" cy="0.28" r="0.34">
+      <stop offset="0%" stop-color="#E98862" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#E98862" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave1" x1="0" y1="230" x2="1200" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CC7D3" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#FAF7F2" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#F4CFA8" stop-opacity="0.26"/>
+    </linearGradient>
+    <linearGradient id="wave2" x1="0" y1="265" x2="1200" y2="265" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF7F2" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#7CC7D3" stop-opacity="0.22"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="22" fill="url(#sun)"/>
+
+  <!-- Coastal bridge arc symbolizing Kudla <-> Udupi -->
+  <path d="M810 198 C885 110, 1025 110, 1100 198" stroke="#F4CFA8" stroke-width="3.5" stroke-dasharray="6 10" stroke-linecap="round" opacity="0.85"/>
+  <circle cx="810" cy="198" r="10" fill="#E98862"/>
+  <circle cx="810" cy="198" r="18" stroke="#E98862" stroke-width="2" opacity="0.45"/>
+  <circle cx="1100" cy="198" r="10" fill="#FAF7F2"/>
+  <circle cx="1100" cy="198" r="18" stroke="#FAF7F2" stroke-width="2" opacity="0.45"/>
+  <text x="810" y="232" text-anchor="middle" fill="#FDE2D4" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="1.2">KUDLA</text>
+  <text x="1100" y="232" text-anchor="middle" fill="#FAF7F2" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="1.2">UDUPI</text>
+
+  <!-- Subtle NH-66 waves -->
+  <path d="M0 245 Q150 218 300 245 T600 245 T900 245 T1200 245 L1200 320 L0 320 Z" fill="url(#wave1)"/>
+  <path d="M0 278 Q180 256 360 278 T720 278 T1080 278 T1200 278 L1200 320 L0 320 Z" fill="url(#wave2)"/>
+
+  <!-- Pill label -->
+  <rect x="74" y="64" width="290" height="32" rx="16" fill="#FAF7F2" fill-opacity="0.14" stroke="#FAF7F2" stroke-opacity="0.28"/>
+  <circle cx="96" cy="80" r="4.5" fill="#F4CFA8"/>
+  <text x="112" y="85" fill="#FAF7F2" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" letter-spacing="0.8">TULUNADU • ZERO SIGN-UP • ZERO DB SETUP</text>
+
+  <!-- Main Title -->
+  <text x="74" y="156" fill="#FAF7F2" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" letter-spacing="-1">Kudla2Udupi</text>
+  <text x="76" y="196" fill="#D5ECEF" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="22" font-weight="500">Mangalore2Udupi — Anonymous IP-matched notes &amp; live coastal chat</text>
+
+  <!-- Town chips -->
+  <text x="76" y="232" fill="#F4CFA8" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="0.5">Udupi  •  Manipal  •  Mangalore  •  Surathkal  •  Kundapura  •  Karkala  •  Puttur  •  Kasaragod</text>
+</svg>

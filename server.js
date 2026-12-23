@@ -3,7 +3,10 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  APP_NAME,
+  APP_TAGLINE,
   AUDIENCES,
+  CHAT_ICEBREAKERS,
   CHAT_ROOM_IDS,
   CHAT_ROOMS,
   HOST,
@@ -11,8 +14,10 @@ import {
   MAX_NOTE_LENGTH,
   MAX_REPLY_LENGTH,
   MOODS,
+  NOTE_PROMPTS,
   PORT,
   REACTIONS,
+  SESSION_COOKIE_NAME,
   ZONES,
   generateAlias,
 } from './lib/config.js';
@@ -55,20 +60,39 @@ function parseCookies(header) {
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    map[key] = decodeURIComponent(val);
+    if (!key) continue;
+    try {
+      map[key] = decodeURIComponent(val);
+    } catch {
+      map[key] = val;
+    }
   }
   return map;
 }
 
-function setSessionCookie(res, sessionId) {
-  res.setHeader(
-    'Set-Cookie',
-    `karavali_sid=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`,
-  );
+function setSessionCookie(req, res, sessionId) {
+  const isHttps = String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https'
+    || Boolean(req.socket?.encrypted);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionId)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=31536000',
+  ];
+  if (isHttps) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function applySecurityHeaders(res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'same-origin');
 }
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
+  applySecurityHeaders(res);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -147,12 +171,13 @@ async function resolveContext(req, res) {
   const ip = extractClientIp(req);
   const ipHash = hashIp(ip, store.getSalt());
   const cookies = parseCookies(req.headers.cookie);
-  const headerSid = typeof req.headers['x-session-id'] === 'string' ? req.headers['x-session-id'].trim() : '';
-  const rawSid = headerSid || cookies.karavali_sid || null;
+  const headerSidRaw = typeof req.headers['x-session-id'] === 'string' ? req.headers['x-session-id'].trim() : '';
+  const validHeaderSid = /^ses_[a-f0-9]{16,32}$/.test(headerSidRaw) ? headerSidRaw : '';
+  const rawSid = validHeaderSid || cookies[SESSION_COOKIE_NAME] || null;
   const session = store.ensureSession(rawSid);
 
-  if (cookies.karavali_sid !== session.id) {
-    setSessionCookie(res, session.id);
+  if (!validHeaderSid && cookies[SESSION_COOKIE_NAME] !== session.id) {
+    setSessionCookie(req, res, session.id);
   }
 
   const geo = await lookupIpLocation(ip);
@@ -201,10 +226,23 @@ function serveStatic(req, res, pathname) {
 
   const ext = path.extname(filePath).toLowerCase();
   const mime = MIME_TYPES[ext] || 'application/octet-stream';
+  applySecurityHeaders(res);
+  if (ext === '.html') {
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'",
+    );
+  }
+  const stat = fs.statSync(filePath);
   res.writeHead(200, {
     'Content-Type': mime,
+    'Content-Length': stat.size,
     'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
   });
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -292,12 +330,17 @@ const server = http.createServer(async (req, res) => {
         stats: store.getStats(),
         presence: getPresenceSummary(),
         unreadChats: inbox.totalUnreadChats,
+        highlights: store.listPublicNotes({ viewerSessionId: ctx.session.id, limit: 3 }),
         config: {
+          appName: APP_NAME,
+          appTagline: APP_TAGLINE,
           zones: ZONES,
           audiences: AUDIENCES,
           moods: MOODS,
           reactions: REACTIONS,
           chatRooms: CHAT_ROOMS,
+          notePrompts: NOTE_PROMPTS,
+          chatIcebreakers: CHAT_ICEBREAKERS,
           limits: {
             note: MAX_NOTE_LENGTH,
             reply: MAX_REPLY_LENGTH,
@@ -427,7 +470,7 @@ const server = http.createServer(async (req, res) => {
       const ctx = await resolveContext(req, res);
 
       if (!action && method === 'GET') {
-        const note = store.getNoteById(noteId, ctx.session.id);
+        const note = store.getNoteById(noteId, ctx.session.id, ctx.session);
         if (!note) return sendJson(res, 404, { error: 'Note not found.' });
         return sendJson(res, 200, { note });
       }
@@ -435,15 +478,18 @@ const server = http.createServer(async (req, res) => {
       if (!action && method === 'DELETE') {
         const result = store.deleteNote(noteId, ctx.session.id);
         if (!result.ok) return sendJson(res, result.status, { error: result.error });
-        broadcastEvent('stats', store.getStats());
-        return sendJson(res, 200, { ok: true });
+        const stats = store.getStats();
+        broadcastEvent('stats', stats);
+        return sendJson(res, 200, { ok: true, stats });
       }
 
       if (action === 'react' && method === 'POST') {
         const body = await readJsonBody(req);
         const note = store.reactToNote(noteId, ctx.session.id, body.reaction);
         if (!note) return sendJson(res, 404, { error: 'Note or reaction not found.' });
-        return sendJson(res, 200, { note });
+        const stats = store.getStats();
+        broadcastEvent('stats', stats);
+        return sendJson(res, 200, { note, stats });
       }
 
       if (action === 'replies' && method === 'POST') {
@@ -459,6 +505,9 @@ const server = http.createServer(async (req, res) => {
         const result = store.addReplyToNote(noteId, ctx.session, ctx.effective.zoneId || 'udupi', content);
         if (!result) return sendJson(res, 404, { error: 'Note not found.' });
 
+        const stats = store.getStats();
+        broadcastEvent('stats', stats);
+
         // Notify original author live if online
         if (result.noteAuthorSessionId !== ctx.session.id) {
           broadcastEvent(
@@ -471,7 +520,7 @@ const server = http.createServer(async (req, res) => {
             (client) => client.sessionId === result.noteAuthorSessionId,
           );
         }
-        return sendJson(res, 201, { note: result.note, reply: result.reply });
+        return sendJson(res, 201, { note: result.note, reply: result.reply, stats });
       }
 
       if (action === 'report' && method === 'POST') {
@@ -568,6 +617,7 @@ const server = http.createServer(async (req, res) => {
         });
 
         broadcastEvent('chat_message', { roomId, message: msg, senderSessionId: ctx.session.id });
+        broadcastEvent('stats', store.getStats());
         return sendJson(res, 201, {
           message: { ...msg, isMine: true },
         });
@@ -585,7 +635,7 @@ const server = http.createServer(async (req, res) => {
         const msg = store.reactToChatMessage(roomId, msgId, ctx.session.id, body.reaction);
         if (!msg) return sendJson(res, 404, { error: 'Message not found.' });
         broadcastEvent('chat_reaction', { roomId, msgId, reactions: msg.reactions });
-        return sendJson(res, 200, { reactions: msg.reactions });
+        return sendJson(res, 200, { reactions: msg.reactions, myReactions: msg.myReactions });
       }
 
       if (action === 'report') {
@@ -593,6 +643,7 @@ const server = http.createServer(async (req, res) => {
         if (!result) return sendJson(res, 404, { error: 'Message not found.' });
         if (result.hidden) {
           broadcastEvent('chat_hidden', { roomId, msgId });
+          broadcastEvent('stats', store.getStats());
         }
         return sendJson(res, 200, { ok: true, ...result });
       }
@@ -624,7 +675,7 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 server.listen(PORT, HOST, () => {
-  console.log(`\n🌊 Karavali Drift is live on http://localhost:${PORT}`);
-  console.log(`   Anonymous IP-matched notes & chat for Udupi • Mangalore • Kasaragod`);
+  console.log(`\n🌊 ${APP_NAME} (${APP_TAGLINE}) is live on http://localhost:${PORT}`);
+  console.log(`   Anonymous IP-matched notes & live chat for Udupi • Mangalore • Kasaragod`);
   console.log(`   Data persisted at ${DB_PATH}\n`);
 });

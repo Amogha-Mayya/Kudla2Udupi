@@ -1,6 +1,8 @@
 import { api } from './api.js';
 import { icons } from './icons.js';
 
+const APP_TITLE_BASE = 'Kudla2Udupi — Anonymous Notes & Chat for Tulunadu';
+
 const state = {
   ready: false,
   tab: 'drift',
@@ -8,7 +10,19 @@ const state = {
   session: null,
   geo: null,
   config: null,
-  stats: { totalNotes: 0, publicNotes: 0, totalReplies: 0, totalChatMessages: 0, byZone: {}, byGroup: {} },
+  stats: {
+    totalNotes: 0,
+    publicNotes: 0,
+    totalReplies: 0,
+    totalChatMessages: 0,
+    totalReactions: 0,
+    totalOpens: 0,
+    activeTowns: 11,
+    chatByRoom: { tulunadu: 0, udupi: 0, mangalore: 0, kasaragod: 0 },
+    byZone: {},
+    byGroup: { udupi: 0, mangalore: 0, kasaragod: 0 },
+  },
+  highlights: [],
   presence: { onlineTotal: 1, byRoom: { tulunadu: 0, udupi: 0, mangalore: 0, kasaragod: 0 } },
   unreadChats: 0,
   // Drift state
@@ -49,6 +63,18 @@ function esc(str) {
     .replaceAll("'", '&#39;');
 }
 
+function safeParseJson(raw, fallback = null) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function inlineIcon(name) {
+  return `<span class="inline-svg">${icons[name] || ''}</span>`;
+}
+
 function relativeTime(iso) {
   const diff = Math.max(0, Date.now() - Date.parse(iso));
   const sec = Math.floor(diff / 1000);
@@ -84,6 +110,13 @@ function hydrateStaticIcons() {
   });
 }
 
+function formatFooterStatus() {
+  const online = state.presence?.onlineTotal || 0;
+  const towns = state.stats?.activeTowns || 11;
+  if (online > 1) return `${online} online across ${towns} coastal towns`;
+  return `${state.stats?.totalNotes || 0} notes across ${towns} Tulunadu towns`;
+}
+
 function updateHeaderAndPresence() {
   const pillText = $('#zonePillText');
   const dot = $('#zoneDot');
@@ -103,8 +136,8 @@ function updateHeaderAndPresence() {
       : `Detected IP near ${state.geo?.detectedCity || 'outside Tulunadu'} — pick your Tulunadu town to join.`;
   }
 
-  const online = Math.max(1, state.presence?.onlineTotal || 1);
-  $('#footerOnline').textContent = String(online);
+  const footerStatus = $('#footerStatusText');
+  if (footerStatus) footerStatus.textContent = formatFooterStatus();
 
   const badge = $('#navInboxBadge');
   const mobileDot = $('#mobileInboxDot');
@@ -112,14 +145,66 @@ function updateHeaderAndPresence() {
     badge.hidden = false;
     badge.textContent = String(state.unreadChats);
     mobileDot.hidden = false;
+    document.title = `(${state.unreadChats}) ${APP_TITLE_BASE}`;
   } else {
     badge.hidden = true;
     mobileDot.hidden = true;
+    document.title = APP_TITLE_BASE;
   }
 
   $$('.nav-tab, .mobile-tab').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.tab === state.tab);
   });
+}
+
+function patchStatsInPlace() {
+  // Updates numeric indicators without re-rendering form inputs or losing cursor focus
+  const footerStatus = $('#footerStatusText');
+  if (footerStatus) footerStatus.textContent = formatFooterStatus();
+
+  const mapping = {
+    'stat-notes': state.stats.totalNotes,
+    'stat-opens': state.stats.totalOpens,
+    'stat-replies': state.stats.totalReplies,
+    'stat-reactions': state.stats.totalReactions,
+    'stat-chats': state.stats.totalChatMessages,
+    'stat-towns': state.stats.activeTowns,
+  };
+  for (const [key, val] of Object.entries(mapping)) {
+    $$(`[data-stat="${key}"]`).forEach((el) => { el.textContent = String(val ?? 0); });
+  }
+
+  const total = Math.max(1, state.stats.totalNotes || 1);
+  for (const group of ['udupi', 'mangalore', 'kasaragod']) {
+    const count = state.stats.byGroup?.[group] || 0;
+    const pct = Math.max(8, Math.round((count / total) * 100));
+    $$(`[data-belt-count="${group}"]`).forEach((el) => { el.textContent = `${count} notes`; });
+    $$(`[data-belt-bar="${group}"]`).forEach((el) => { el.style.width = `${pct}%`; });
+  }
+
+  if (state.tab === 'chat') {
+    patchRoomBadges();
+  }
+}
+
+function patchRoomBadges() {
+  $$('[data-room]').forEach((btn) => {
+    const rid = btn.dataset.room;
+    const live = state.presence?.byRoom?.[rid] || 0;
+    const msgs = state.stats?.chatByRoom?.[rid] || 0;
+    const rightEl = btn.querySelector('.room-meta-right');
+    if (rightEl) {
+      rightEl.innerHTML = `${live > 0 ? `<span class="room-live-pill">● ${live}</span>` : ''}<span>${msgs} msgs</span>`;
+    }
+  });
+  const roomStatus = $('#chatRoomStatus');
+  if (roomStatus) {
+    const live = state.presence?.byRoom?.[state.activeRoom] || 0;
+    const msgs = state.stats?.chatByRoom?.[state.activeRoom] || state.chatMessages.length;
+    roomStatus.innerHTML = live > 1
+      ? `<span class="live-dot"></span> <strong>${live}</strong> live · ${msgs} msgs`
+      : `<strong>${msgs}</strong> messages · ready to chat`;
+  }
 }
 
 function openModal(html) {
@@ -146,7 +231,7 @@ function openZonePickerModal() {
     <div class="modal-head">
       <div>
         <h3>Choose your Tulunadu town</h3>
-        <p>Notes & rooms match to your town automatically.</p>
+        <p>Notes &amp; rooms match to your town automatically.</p>
       </div>
       <button class="icon-btn" type="button" data-close-modal aria-label="Close">${icons.close}</button>
     </div>
@@ -158,7 +243,7 @@ function openZonePickerModal() {
       ${zones.map((z) => `
         <button class="zone-option ${state.geo.effectiveZoneId === z.id ? 'is-active' : ''}" type="button" data-pick-zone="${z.id}">
           <strong>${esc(z.label)}</strong>
-          <small>${esc(z.subtitle)}</small>
+          <small>${esc(z.subtitle)} · ${state.stats.byZone?.[z.id] || 0} notes</small>
         </button>
       `).join('')}
     </div>
@@ -187,13 +272,17 @@ function openZonePickerModal() {
   const resetBtn = $('#resetGeoBtn', $('#modalCard'));
   if (resetBtn) {
     resetBtn.addEventListener('click', async () => {
-      const res = await api.updateSession({ zoneOverride: null });
-      state.session = res.session;
-      state.geo = res.geo;
-      updateHeaderAndPresence();
-      closeModal();
-      toast('Using IP-detected location', 'success');
-      if (state.tab === 'drift') render();
+      try {
+        const res = await api.updateSession({ zoneOverride: null });
+        state.session = res.session;
+        state.geo = res.geo;
+        updateHeaderAndPresence();
+        closeModal();
+        toast('Using IP-detected location', 'success');
+        if (state.tab === 'drift') render();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     });
   }
 }
@@ -202,14 +291,14 @@ function openPrivacyModal() {
   openModal(`
     <div class="modal-head">
       <div>
-        <h3>Privacy & How IP Matching Works</h3>
+        <h3>Privacy &amp; How IP Matching Works</h3>
         <p>Simple, honest, and built for Tulunadu.</p>
       </div>
       <button class="icon-btn" type="button" data-close-modal aria-label="Close">${icons.close}</button>
     </div>
     <div class="info-box">
       <strong>Your raw IP is never stored or shown.</strong><br/>
-      When you open Karavali Drift, the server maps your IP to an approximate region (Udupi, Mangalore, Kasaragod, etc.) and turns it into a one-way salted SHA-256 hash solely for anti-spam rate limiting and report safety.
+      When you open Kudla2Udupi (Mangalore2Udupi), the server maps your IP to an approximate region (Udupi, Mangalore, Kasaragod, etc.) and converts it into a one-way salted SHA-256 hash solely for anti-spam rate limiting and report safety.
     </div>
     <div class="info-box">
       <strong>How anonymous matching works:</strong><br/>
@@ -268,7 +357,7 @@ function renderNoteDetailsInner(note, { showNextBtn = false, context = 'caught' 
 
     <div class="note-author-line">
       <span>From <strong>${esc(note.authorAlias)}</strong> · ${verificationLabel}</span>
-      <span>${icons.eye.replace('viewBox=', 'style="width:13px;height:13px;display:inline;vertical-align:-2px;margin-right:3px;" viewBox=')}${note.openedCount || 0} opened · ${note.replyCount || 0} replies</span>
+      <span>${inlineIcon('eye')}${note.openedCount || 0} opened · ${note.replyCount || 0} replies</span>
     </div>
 
     ${renderReactionsBar(note, context)}
@@ -280,11 +369,11 @@ function renderNoteDetailsInner(note, { showNextBtn = false, context = 'caught' 
           <button class="btn btn-sm btn-secondary" type="button" data-start-dm="${esc(note.id)}">
             ${icons.dm}<span>${note.existingThreadId ? 'Open 1-on-1 Chat' : 'Chat 1-on-1'}</span>
           </button>
-        ` : ''}
+        ` : (!note.isMine && note.isSeed ? `<span class="seed-hint">Starter coastal note · replies open</span>` : '')}
       </div>
       <div style="display:flex; align-items:center; gap:0.25rem;">
-        ${note.isMine ? `<button class="btn-danger-ghost" type="button" data-delete-note="${esc(note.id)}">${icons.trash.replace('viewBox=', 'style="width:13px;height:13px;display:inline;vertical-align:-2px;margin-right:3px;" viewBox=')}Delete</button>` : ''}
-        ${!note.isMine ? `<button class="btn-danger-ghost" type="button" data-report-note="${esc(note.id)}">${icons.flag.replace('viewBox=', 'style="width:13px;height:13px;display:inline;vertical-align:-2px;margin-right:3px;" viewBox=')}Report</button>` : ''}
+        ${note.isMine ? `<button class="btn-danger-ghost" type="button" data-delete-note="${esc(note.id)}">${inlineIcon('trash')}Delete</button>` : ''}
+        ${!note.isMine ? `<button class="btn-danger-ghost" type="button" data-report-note="${esc(note.id)}">${inlineIcon('flag')}Report</button>` : ''}
       </div>
     </div>
 
@@ -313,17 +402,27 @@ function renderDriftView() {
   const activeZoneName = state.geo?.effectiveZoneName;
   const moods = state.config.moods;
   const audiences = state.config.audiences;
+  const prompts = state.config.notePrompts || [];
+  const totalNotes = Math.max(1, state.stats.totalNotes || 1);
+  const g = state.stats.byGroup || { udupi: 0, mangalore: 0, kasaragod: 0 };
+
+  const beltRows = [
+    { id: 'udupi', label: 'Udupi Belt', color: '#0E5A6B', count: g.udupi || 0 },
+    { id: 'mangalore', label: 'Mangalore (Kudla) Belt', color: '#C45732', count: g.mangalore || 0 },
+    { id: 'kasaragod', label: 'Kasaragod Belt', color: '#7D4E57', count: g.kasaragod || 0 },
+  ];
 
   return `
     <section class="drift-hero">
       <div class="hero-copy">
-        <h1>Leave a note on the coast.<br/>Open one from Tulunadu.</h1>
-        <p>Anonymous messages matched by town across Udupi, Manipal, Mangalore, Kundapura, Karkala, Puttur, and Kasaragod — plus live coastal chat.</p>
+        <h1>From Kudla to Udupi.<br/>Leave a note. Open one nearby.</h1>
+        <p>Anonymous messages matched by town across Mangalore, Surathkal, Udupi, Manipal, Kundapura, Karkala, Puttur, and Kasaragod — plus live coastal chat.</p>
       </div>
       <div class="hero-stats">
-        <span class="stat-chip"><span class="live-dot"></span> <strong>${Math.max(1, state.presence.onlineTotal)}</strong> online</span>
-        <span class="stat-chip"><strong>${state.stats.totalNotes}</strong> notes drifting</span>
-        <span class="stat-chip"><strong>${state.stats.totalReplies}</strong> replies</span>
+        <span class="stat-chip"><strong data-stat="stat-towns">${state.stats.activeTowns || 11}</strong> towns</span>
+        <span class="stat-chip"><strong data-stat="stat-notes">${state.stats.totalNotes}</strong> notes drifting</span>
+        <span class="stat-chip"><strong data-stat="stat-opens">${state.stats.totalOpens || 0}</strong> opens</span>
+        <span class="stat-chip"><strong data-stat="stat-chats">${state.stats.totalChatMessages || 0}</strong> chat msgs</span>
       </div>
     </section>
 
@@ -381,9 +480,17 @@ function renderDriftView() {
           <div>
             <div class="panel-eyebrow is-terra">Send into the Drift</div>
             <h2>Leave an anonymous note</h2>
-            <p class="panel-sub">Share a thought, dosa recommendation, confession, or warm wish.</p>
+            <p class="panel-sub">Share a thought, dosa tip, confession, or warm coastal wish.</p>
           </div>
         </div>
+
+        ${prompts.length > 0 ? `
+          <div class="prompt-row" aria-label="Quick starter prompts">
+            ${prompts.map((p, idx) => `
+              <button class="prompt-chip" type="button" data-prompt-idx="${idx}">${esc(p.label)}</button>
+            `).join('')}
+          </div>
+        ` : ''}
 
         <form id="leaveNoteForm">
           <textarea
@@ -437,11 +544,92 @@ function renderDriftView() {
         </div>
       </section>
     </div>
+
+    <!-- Coastal Pulse & Highlights (keeps page lively even on solo visits) -->
+    <section class="pulse-section" aria-label="Coastal Pulse">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <div class="panel-eyebrow">Coastal Pulse</div>
+            <h2>Activity across Tulunadu</h2>
+            <p class="panel-sub">Real totals across seeded starters and community notes.</p>
+          </div>
+        </div>
+        <div class="pulse-kpis">
+          <div class="pulse-kpi">
+            <strong data-stat="stat-opens">${state.stats.totalOpens || 0}</strong>
+            <span>Notes opened</span>
+          </div>
+          <div class="pulse-kpi">
+            <strong data-stat="stat-reactions">${state.stats.totalReactions || 0}</strong>
+            <span>Reactions shared</span>
+          </div>
+          <div class="pulse-kpi">
+            <strong data-stat="stat-replies">${state.stats.totalReplies || 0}</strong>
+            <span>Replies posted</span>
+          </div>
+          <div class="pulse-kpi">
+            <strong data-stat="stat-chats">${state.stats.totalChatMessages || 0}</strong>
+            <span>Chat messages</span>
+          </div>
+        </div>
+        <div class="belt-bars">
+          ${beltRows.map((b) => `
+            <button class="belt-bar-btn" type="button" data-jump-wall="${b.id}">
+              <span class="belt-bar-head">
+                <span>${esc(b.label)}</span>
+                <span data-belt-count="${b.id}">${b.count} notes</span>
+              </span>
+              <span class="belt-bar-track">
+                <span class="belt-bar-fill" data-belt-bar="${b.id}" style="width:${Math.max(8, Math.round((b.count / totalNotes) * 100))}%;background:${b.color}"></span>
+              </span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <div class="panel-eyebrow is-terra">Recent Highlights</div>
+            <h2>Voices from the coast</h2>
+            <p class="panel-sub">Read a few public notes right away.</p>
+          </div>
+          <button class="btn btn-sm btn-secondary" type="button" data-goto-tab="wall">See All</button>
+        </div>
+        <div class="highlight-list">
+          ${state.highlights.length === 0
+            ? `<p style="color:var(--ink-soft);font-size:0.88rem;margin:0;">Drop a public note to appear right here.</p>`
+            : state.highlights.map((n) => `
+              <button class="highlight-card" type="button" data-open-note-modal="${esc(n.id)}">
+                <div class="meta-badges">
+                  <span class="town-badge" style="background:${esc(n.zoneColor || '#0E5A6B')}">${esc(n.zoneName)}</span>
+                  <span class="mood-badge">${esc(n.moodEmoji)} ${esc(n.moodLabel)}</span>
+                </div>
+                <p class="highlight-text">“${esc(n.content)}”</p>
+                <div class="highlight-meta">
+                  <span>${esc(n.authorAlias)} · ${esc(relativeTime(n.createdAt))}</span>
+                  <span>${n.openedCount || 0} opened · ${n.replyCount || 0} replies</span>
+                </div>
+              </button>
+            `).join('')}
+        </div>
+      </div>
+    </section>
   `;
 }
 
-function renderChatMessage(msg) {
+function renderChatReactionsInner(msg) {
   const reactions = state.config.reactions;
+  return Object.entries(msg.reactions || {}).map(([rid, count]) => {
+    const meta = reactions.find((r) => r.id === rid);
+    if (!meta || !count) return '';
+    const active = (msg.myReactions || []).includes(rid);
+    return `<button class="mini-react ${active ? 'is-active' : ''}" type="button" data-chat-react="${esc(msg.id)}" data-reaction="${esc(rid)}">${meta.emoji} ${count}</button>`;
+  }).join('');
+}
+
+function renderChatMessage(msg) {
   return `
     <div class="chat-msg ${msg.isMine ? 'is-mine' : ''}" data-msg-id="${esc(msg.id)}">
       <div class="chat-msg-head">
@@ -456,12 +644,8 @@ function renderChatMessage(msg) {
       ` : ''}
       <p class="chat-text">${esc(msg.text)}</p>
       <div class="chat-msg-foot">
-        <div class="chat-reacts">
-          ${Object.entries(msg.reactions || {}).map(([rid, count]) => {
-            const meta = reactions.find((r) => r.id === rid);
-            if (!meta || !count) return '';
-            return `<button class="mini-react" type="button" data-chat-react="${esc(msg.id)}" data-reaction="${esc(rid)}">${meta.emoji} ${count}</button>`;
-          }).join('')}
+        <div class="chat-reacts" data-reacts-for="${esc(msg.id)}">
+          ${renderChatReactionsInner(msg)}
         </div>
         <div class="chat-hover-actions">
           <button class="tiny-btn" type="button" data-chat-react="${esc(msg.id)}" data-reaction="felt" title="React ❤️">❤️</button>
@@ -474,24 +658,45 @@ function renderChatMessage(msg) {
   `;
 }
 
+function patchChatMessageReactions(msgId, reactions, myReactions = null) {
+  const msg = state.chatMessages.find((m) => m.id === msgId);
+  if (msg) {
+    msg.reactions = reactions;
+    if (Array.isArray(myReactions)) msg.myReactions = myReactions;
+  }
+  const container = $(`[data-reacts-for="${CSS.escape(msgId)}"]`);
+  if (container && msg) {
+    container.innerHTML = renderChatReactionsInner(msg);
+    $$('[data-chat-react]', container).forEach(bindSingleChatReact);
+  }
+}
+
 function renderChatView() {
   const room = state.config.chatRooms.find((r) => r.id === state.activeRoom) || state.config.chatRooms[0];
+  const icebreakers = state.config.chatIcebreakers?.[room.id] || [];
+  const liveHere = state.presence?.byRoom?.[room.id] || 0;
+  const msgCount = state.stats?.chatByRoom?.[room.id] || state.chatMessages.length;
+
   return `
     <div class="chat-layout">
       <aside class="rooms-panel">
-        <h2 class="rooms-heading">Live Rooms</h2>
-        <p class="rooms-sub">Instant real-time coastal chat — zero sign up.</p>
-        ${state.config.chatRooms.map((r) => `
-          <button class="room-btn ${r.id === state.activeRoom ? 'is-active' : ''}" type="button" data-room="${r.id}">
-            <span class="room-btn-top">
-              <span>${esc(r.name)}</span>
-              <span class="room-online">${state.presence?.byRoom?.[r.id] || 0} live</span>
-            </span>
-            <small>${esc(r.title)}</small>
-          </button>
-        `).join('')}
+        <h2 class="rooms-heading">Coastal Rooms</h2>
+        <p class="rooms-sub">Pick a belt and talk anonymously in real time.</p>
+        ${state.config.chatRooms.map((r) => {
+          const live = state.presence?.byRoom?.[r.id] || 0;
+          const msgs = state.stats?.chatByRoom?.[r.id] || 0;
+          return `
+            <button class="room-btn ${r.id === state.activeRoom ? 'is-active' : ''}" type="button" data-room="${r.id}">
+              <span class="room-btn-top">
+                <span>${esc(r.name)}</span>
+                <span class="room-meta-right">${live > 0 ? `<span class="room-live-pill">● ${live}</span>` : ''}<span>${msgs} msgs</span></span>
+              </span>
+              <small>${esc(r.title)}</small>
+            </button>
+          `;
+        }).join('')}
         <div class="rooms-footer">
-          <div style="margin-bottom:0.4rem;">Chatting as <strong>${esc(state.session?.alias)}</strong></div>
+          <div style="margin-bottom:0.4rem;">Chatting as <strong id="chatAliasLabel">${esc(state.session?.alias)}</strong></div>
           <button class="btn btn-sm btn-secondary" type="button" id="shuffleAliasChatBtn" style="width:100%;">
             ${icons.shuffle}<span>Shuffle alias</span>
           </button>
@@ -504,23 +709,30 @@ function renderChatView() {
             <h2>${esc(room.name)} — ${esc(room.title)}</h2>
             <p>${esc(room.description)}</p>
           </div>
-          <span class="stat-chip"><span class="live-dot"></span> <strong>${state.presence?.byRoom?.[room.id] || 1}</strong> here</span>
+          <span class="stat-chip" id="chatRoomStatus">
+            ${liveHere > 1 ? `<span class="live-dot"></span> <strong>${liveHere}</strong> live · ${msgCount} msgs` : `<strong>${msgCount}</strong> messages · ready to chat`}
+          </span>
         </div>
 
         <div class="chat-messages" id="chatMessages">
           ${state.chatLoading
-            ? `<p style="text-align:center;color:var(--ink-soft);margin:auto;">Loading coastal messages…</p>`
+            ? `<p class="chat-empty-msg" style="text-align:center;color:var(--ink-soft);margin:auto;">Loading coastal messages…</p>`
             : state.chatMessages.length === 0
-              ? `<p style="text-align:center;color:var(--ink-soft);margin:auto;">Quiet right now — say namaskara to start the room!</p>`
+              ? `<p class="chat-empty-msg" style="text-align:center;color:var(--ink-soft);margin:auto;">Quiet right now — say namaskara to start the room!</p>`
               : state.chatMessages.map(renderChatMessage).join('')}
         </div>
 
-        ${state.chatReplyTo ? `
-          <div class="reply-banner">
-            <span>Replying to <strong>${esc(state.chatReplyTo.alias)}</strong>: “${esc(state.chatReplyTo.text)}”</span>
-            <button class="tiny-btn" type="button" id="cancelChatReplyBtn" style="color:var(--teal);font-weight:700;">Cancel</button>
+        ${icebreakers.length > 0 ? `
+          <div class="icebreaker-bar">
+            <span class="icebreaker-label">Ask:</span>
+            ${icebreakers.map((q) => `<button class="icebreaker-chip" type="button" data-icebreaker="${esc(q)}">${esc(q)}</button>`).join('')}
           </div>
         ` : ''}
+
+        <div class="reply-banner" id="chatReplyBanner" ${state.chatReplyTo ? '' : 'hidden'}>
+          <span id="chatReplyBannerText">${state.chatReplyTo ? `Replying to <strong>${esc(state.chatReplyTo.alias)}</strong>: “${esc(state.chatReplyTo.text)}”` : ''}</span>
+          <button class="tiny-btn" type="button" id="cancelChatReplyBtn" style="color:var(--teal);font-weight:700;">Cancel</button>
+        </div>
 
         <form class="chat-composer" id="chatForm">
           <input id="chatInput" type="text" maxlength="${state.config.limits.chat}" placeholder="Message ${esc(room.name)} as ${esc(state.session?.alias)}…" autocomplete="off" required />
@@ -587,7 +799,7 @@ function renderInboxView() {
                 <input id="dmInput" type="text" maxlength="${state.config.limits.chat}" placeholder="Write a private anonymous message…" required />
                 <button class="btn btn-primary" type="submit">${icons.send}<span>Send</span></button>
               </form>
-            ` : `<div style="margin:auto;padding:2rem;text-align:center;color:var(--ink-soft);">Select a conversation to read & reply.</div>`}
+            ` : `<div style="margin:auto;padding:2rem;text-align:center;color:var(--ink-soft);">Select a conversation to read &amp; reply.</div>`}
           </section>
         </div>
       `;
@@ -716,9 +928,17 @@ function bindNoteInteractions(container) {
     btn.addEventListener('click', async () => {
       try {
         const res = await api.reactNote(btn.dataset.reactNote, btn.dataset.reaction);
+        if (res.stats) {
+          state.stats = res.stats;
+          patchStatsInPlace();
+        }
         if (btn.dataset.reactContext === 'caught' && state.caughtNote?.id === res.note.id) {
           state.caughtNote = { ...res.note, matchReason: state.caughtNote.matchReason, existingThreadId: state.caughtNote.existingThreadId };
-          render();
+          const stage = $('#catchStage');
+          if (stage) {
+            stage.innerHTML = renderNoteDetailsInner(state.caughtNote, { showNextBtn: true, context: 'caught' });
+            bindNoteInteractions(stage);
+          }
         } else if (btn.dataset.reactContext === 'modal') {
           $('#modalNoteBody').innerHTML = renderNoteDetailsInner(res.note, { showNextBtn: false, context: 'modal' });
           bindNoteInteractions($('#modalNoteBody'));
@@ -737,11 +957,16 @@ function bindNoteInteractions(container) {
       if (!content) return;
       try {
         const res = await api.replyNote(form.dataset.replyForm, content);
-        state.stats.totalReplies = (state.stats.totalReplies || 0) + 1;
+        if (res.stats) state.stats = res.stats;
+        patchStatsInPlace();
         if (form.dataset.replyContext === 'caught') {
           state.caughtNote = { ...res.note, matchReason: state.caughtNote?.matchReason, existingThreadId: state.caughtNote?.existingThreadId };
           toast('Anonymous reply sent!', 'success');
-          render();
+          const stage = $('#catchStage');
+          if (stage) {
+            stage.innerHTML = renderNoteDetailsInner(state.caughtNote, { showNextBtn: true, context: 'caught' });
+            bindNoteInteractions(stage);
+          }
         } else {
           toast('Anonymous reply sent!', 'success');
           $('#modalNoteBody').innerHTML = renderNoteDetailsInner(res.note, { showNextBtn: false, context: 'modal' });
@@ -789,7 +1014,10 @@ function bindNoteInteractions(container) {
   $$('[data-delete-note]', container).forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        await api.deleteNote(btn.dataset.deleteNote);
+        const res = await api.deleteNote(btn.dataset.deleteNote);
+        if (res.stats) state.stats = res.stats;
+        state.highlights = state.highlights.filter((h) => h.id !== btn.dataset.deleteNote);
+        patchStatsInPlace();
         toast('Your note was removed.', 'success');
         closeModal();
         if (state.tab === 'inbox') await loadInbox();
@@ -804,9 +1032,72 @@ function bindNoteInteractions(container) {
   if (nextBtn) nextBtn.addEventListener('click', () => doCatchNote());
 }
 
+function bindSingleChatReact(btn) {
+  btn.addEventListener('click', async () => {
+    try {
+      const res = await api.reactChatMessage(state.activeRoom, btn.dataset.chatReact, btn.dataset.reaction);
+      patchChatMessageReactions(btn.dataset.chatReact, res.reactions, res.myReactions);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+}
+
+function bindChatMessageActions(root = document) {
+  $$('[data-chat-react]', root).forEach(bindSingleChatReact);
+
+  $$('[data-chat-reply]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.chatReplyTo = {
+        id: btn.dataset.chatReply,
+        alias: btn.dataset.chatAlias,
+        text: btn.dataset.chatText,
+      };
+      const banner = $('#chatReplyBanner');
+      const bannerText = $('#chatReplyBannerText');
+      if (banner && bannerText) {
+        bannerText.innerHTML = `Replying to <strong>${esc(state.chatReplyTo.alias)}</strong>: “${esc(state.chatReplyTo.text)}”`;
+        banner.hidden = false;
+      }
+      $('#chatInput')?.focus();
+    });
+  });
+
+  $$('[data-chat-report]', root).forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api.reportChatMessage(state.activeRoom, btn.dataset.chatReport);
+        toast(res.hidden ? 'Message hidden after reports.' : 'Message reported.', 'info');
+        if (res.hidden) {
+          state.chatMessages = state.chatMessages.filter((m) => m.id !== btn.dataset.chatReport);
+          $(`[data-msg-id="${CSS.escape(btn.dataset.chatReport)}"]`)?.remove();
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+}
+
+function appendChatMessageToDom(msg) {
+  const container = $('#chatMessages');
+  if (!container) return;
+  container.querySelector('.chat-empty-msg')?.remove();
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = renderChatMessage(msg);
+  const el = wrapper.firstElementChild;
+  container.appendChild(el);
+  bindChatMessageActions(el);
+  scrollChatBottom('chatMessages');
+}
+
 function bindViewEvents() {
   $$('[data-goto-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.gotoTab));
+  });
+
+  $$('[data-open-note-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => openNoteModal(btn.dataset.openNoteModal));
   });
 
   if (state.tab === 'drift') {
@@ -815,12 +1106,9 @@ function bindViewEvents() {
     if (modeSel) modeSel.addEventListener('change', (e) => { state.catchMode = e.target.value; });
     if (moodSel) moodSel.addEventListener('change', (e) => { state.catchMood = e.target.value; });
 
-    const catchBtn = $('#catchBtn');
-    const catchBtnEmpty = $('#catchBtnEmpty');
-    const reopenBtn = $('#catchReopenBtn');
-    if (catchBtn) catchBtn.addEventListener('click', () => doCatchNote());
-    if (catchBtnEmpty) catchBtnEmpty.addEventListener('click', () => doCatchNote());
-    if (reopenBtn) reopenBtn.addEventListener('click', () => doCatchNote({ includeOpened: true }));
+    $('#catchBtn')?.addEventListener('click', () => doCatchNote());
+    $('#catchBtnEmpty')?.addEventListener('click', () => doCatchNote());
+    $('#catchReopenBtn')?.addEventListener('click', () => doCatchNote({ includeOpened: true }));
 
     bindNoteInteractions($('#catchStage'));
 
@@ -833,58 +1121,84 @@ function bindViewEvents() {
       });
     }
 
-    $$('[data-compose-mood]').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        state.composeMood = chip.dataset.composeMood;
-        $$('[data-compose-mood]').forEach((c) => c.classList.toggle('is-active', c === chip));
-        $$('[data-compose-mood]').forEach((c) => c.classList.toggle('is-terra', c === chip));
+    $$('[data-prompt-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prompt = state.config.notePrompts?.[Number(btn.dataset.promptIdx)];
+        if (!prompt || !noteInput) return;
+        noteInput.value = prompt.text;
+        state.composeText = prompt.text;
+        state.composeMood = prompt.mood;
+        charCount.textContent = `${prompt.text.length}/${state.config.limits.note}`;
+        $$('[data-compose-mood]').forEach((c) => {
+          const active = c.dataset.composeMood === prompt.mood;
+          c.classList.toggle('is-active', active);
+          c.classList.toggle('is-terra', active);
+        });
+        noteInput.focus();
       });
     });
 
-    const audSel = $('#composeAudienceSelect');
-    if (audSel) audSel.addEventListener('change', (e) => { state.composeAudience = e.target.value; });
-    const pubCheck = $('#composePublicCheck');
-    if (pubCheck) pubCheck.addEventListener('change', (e) => { state.composePublic = e.target.checked; });
-    const dmCheck = $('#composeDmCheck');
-    if (dmCheck) dmCheck.addEventListener('change', (e) => { state.composeAllowChat = e.target.checked; });
-
-    const leaveForm = $('#leaveNoteForm');
-    if (leaveForm) {
-      leaveForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!state.geo?.effectiveZoneId) {
-          openZonePickerModal();
-          return;
-        }
-        const content = noteInput.value.trim();
-        if (!content) return;
-        try {
-          const res = await api.createNote({
-            content,
-            mood: state.composeMood,
-            audience: state.composeAudience,
-            isPublic: state.composePublic,
-            allowPrivateChat: state.composeAllowChat,
-          });
-          state.composeText = '';
-          state.stats = res.stats;
-          toast('Your note is now drifting across Tulunadu!', 'success');
-          render();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+    $$('[data-compose-mood]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        state.composeMood = chip.dataset.composeMood;
+        $$('[data-compose-mood]').forEach((c) => {
+          const active = c === chip;
+          c.classList.toggle('is-active', active);
+          c.classList.toggle('is-terra', active);
+        });
       });
-    }
+    });
 
-    const shuffleBtn = $('#shuffleAliasBtn');
-    if (shuffleBtn) {
-      shuffleBtn.addEventListener('click', async () => {
+    $('#composeAudienceSelect')?.addEventListener('change', (e) => { state.composeAudience = e.target.value; });
+    $('#composePublicCheck')?.addEventListener('change', (e) => { state.composePublic = e.target.checked; });
+    $('#composeDmCheck')?.addEventListener('change', (e) => { state.composeAllowChat = e.target.checked; });
+
+    $$('[data-jump-wall]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.wallGroup = btn.dataset.jumpWall;
+        state.wallMood = 'all';
+        switchTab('wall');
+      });
+    });
+
+    $('#leaveNoteForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.geo?.effectiveZoneId) {
+        openZonePickerModal();
+        return;
+      }
+      const content = noteInput.value.trim();
+      if (!content) return;
+      try {
+        const res = await api.createNote({
+          content,
+          mood: state.composeMood,
+          audience: state.composeAudience,
+          isPublic: state.composePublic,
+          allowPrivateChat: state.composeAllowChat,
+        });
+        state.composeText = '';
+        state.stats = res.stats;
+        if (res.note.isPublic) {
+          state.highlights = [res.note, ...state.highlights.filter((h) => h.id !== res.note.id)].slice(0, 3);
+        }
+        toast('Your note is now drifting across Kudla2Udupi!', 'success');
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('#shuffleAliasBtn')?.addEventListener('click', async () => {
+      try {
         const res = await api.updateSession({ shuffleAlias: true });
         state.session = res.session;
         $('#aliasLabel').textContent = state.session.alias;
         toast(`Now drifting as ${state.session.alias}`);
-      });
-    }
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
   }
 
   if (state.tab === 'chat') {
@@ -898,50 +1212,61 @@ function bindViewEvents() {
       });
     });
 
-    const shuffleBtn = $('#shuffleAliasChatBtn');
-    if (shuffleBtn) {
-      shuffleBtn.addEventListener('click', async () => {
+    $('#shuffleAliasChatBtn')?.addEventListener('click', async () => {
+      try {
         const res = await api.updateSession({ shuffleAlias: true });
         state.session = res.session;
-        toast(`Now chatting as ${state.session.alias}`);
-        render();
-      });
-    }
-
-    const cancelReply = $('#cancelChatReplyBtn');
-    if (cancelReply) {
-      cancelReply.addEventListener('click', () => {
-        state.chatReplyTo = null;
-        render();
-      });
-    }
-
-    const chatForm = $('#chatForm');
-    if (chatForm) {
-      chatForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
+        const label = $('#chatAliasLabel');
+        if (label) label.textContent = state.session.alias;
         const input = $('#chatInput');
-        const text = input.value.trim();
-        if (!text) return;
-        if (!state.geo?.effectiveZoneId) {
-          openZonePickerModal();
-          return;
-        }
-        try {
-          input.value = '';
-          const replyToId = state.chatReplyTo?.id || null;
-          state.chatReplyTo = null;
-          const res = await api.sendChatMessage(state.activeRoom, { text, replyToId });
-          if (!state.chatMessages.some((m) => m.id === res.message.id)) {
-            state.chatMessages.push(res.message);
-          }
-          render();
-          $('#chatInput')?.focus();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        const room = state.config.chatRooms.find((r) => r.id === state.activeRoom);
+        if (input && room) input.placeholder = `Message ${room.name} as ${state.session.alias}…`;
+        toast(`Now chatting as ${state.session.alias}`);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $$('[data-icebreaker]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const input = $('#chatInput');
+        if (!input) return;
+        input.value = chip.dataset.icebreaker;
+        input.focus();
       });
-    }
+    });
+
+    $('#cancelChatReplyBtn')?.addEventListener('click', () => {
+      state.chatReplyTo = null;
+      const banner = $('#chatReplyBanner');
+      if (banner) banner.hidden = true;
+    });
+
+    $('#chatForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      if (!state.geo?.effectiveZoneId) {
+        openZonePickerModal();
+        return;
+      }
+      try {
+        input.value = '';
+        const replyToId = state.chatReplyTo?.id || null;
+        state.chatReplyTo = null;
+        const banner = $('#chatReplyBanner');
+        if (banner) banner.hidden = true;
+        const res = await api.sendChatMessage(state.activeRoom, { text, replyToId });
+        if (!state.chatMessages.some((m) => m.id === res.message.id)) {
+          state.chatMessages.push(res.message);
+          appendChatMessageToDom(res.message);
+        }
+        input.focus();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
 
     bindChatMessageActions();
   }
@@ -952,10 +1277,6 @@ function bindViewEvents() {
         state.inboxTab = btn.dataset.inboxTab;
         render();
       });
-    });
-
-    $$('[data-open-note-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => openNoteModal(btn.dataset.openNoteModal));
     });
 
     $$('[data-open-thread]').forEach((btn) => {
@@ -1014,53 +1335,7 @@ function bindViewEvents() {
         await loadWall();
       });
     });
-
-    $$('[data-open-note-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => openNoteModal(btn.dataset.openNoteModal));
-    });
   }
-}
-
-function bindChatMessageActions() {
-  $$('[data-chat-react]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        const res = await api.reactChatMessage(state.activeRoom, btn.dataset.chatReact, btn.dataset.reaction);
-        const msg = state.chatMessages.find((m) => m.id === btn.dataset.chatReact);
-        if (msg) msg.reactions = res.reactions;
-        render();
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    });
-  });
-
-  $$('[data-chat-reply]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.chatReplyTo = {
-        id: btn.dataset.chatReply,
-        alias: btn.dataset.chatAlias,
-        text: btn.dataset.chatText,
-      };
-      render();
-      $('#chatInput')?.focus();
-    });
-  });
-
-  $$('[data-chat-report]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        const res = await api.reportChatMessage(state.activeRoom, btn.dataset.chatReport);
-        toast(res.hidden ? 'Message hidden after reports.' : 'Message reported.', 'info');
-        if (res.hidden) {
-          state.chatMessages = state.chatMessages.filter((m) => m.id !== btn.dataset.chatReport);
-          render();
-        }
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    });
-  });
 }
 
 function scrollChatBottom(id) {
@@ -1089,6 +1364,7 @@ async function loadChatRoom(roomId) {
     ]);
     state.chatMessages = hist.messages;
     state.presence = hist.presence;
+    state.stats.chatByRoom[roomId] = Math.max(state.stats.chatByRoom[roomId] || 0, hist.messages.length);
   } catch (err) {
     toast(err.message, 'error');
   } finally {
@@ -1102,14 +1378,15 @@ async function loadInbox() {
   try {
     const inbox = await api.getInbox();
     state.inbox = inbox;
-    state.unreadChats = inbox.totalUnreadChats;
     if (state.activeThreadId) {
       const stillThere = inbox.privateThreads.find((t) => t.id === state.activeThreadId);
       if (stillThere) {
         const full = await api.getThread(state.activeThreadId);
         state.activeThread = full.thread;
+        stillThere.unreadCount = 0;
       }
     }
+    state.unreadChats = state.inbox.privateThreads.reduce((s, t) => s + t.unreadCount, 0);
     render();
   } catch (err) {
     toast(err.message, 'error');
@@ -1144,23 +1421,27 @@ function connectStream() {
   state.eventSource = es;
 
   es.addEventListener('presence', (e) => {
-    state.presence = JSON.parse(e.data);
+    const data = safeParseJson(e.data);
+    if (!data) return;
+    state.presence = data;
     updateHeaderAndPresence();
-    if (state.tab === 'chat') {
-      $$('[data-room]').forEach((btn) => {
-        const countEl = btn.querySelector('.room-online');
-        if (countEl) countEl.textContent = `${state.presence.byRoom?.[btn.dataset.room] || 0} live`;
-      });
-    }
+    if (state.tab === 'chat') patchRoomBadges();
   });
 
   es.addEventListener('stats', (e) => {
-    state.stats = JSON.parse(e.data);
-    if (state.tab === 'drift') render();
+    const data = safeParseJson(e.data);
+    if (!data) return;
+    state.stats = data;
+    patchStatsInPlace();
   });
 
   es.addEventListener('wall_note', (e) => {
-    const { note } = JSON.parse(e.data);
+    const payload = safeParseJson(e.data);
+    if (!payload?.note) return;
+    const { note } = payload;
+    if (!state.highlights.some((h) => h.id === note.id)) {
+      state.highlights = [note, ...state.highlights].slice(0, 3);
+    }
     if (state.tab === 'wall') {
       const matchesGroup = state.wallGroup === 'all' || note.zoneGroup === state.wallGroup;
       const matchesMood = state.wallMood === 'all' || note.mood === state.wallMood;
@@ -1172,36 +1453,32 @@ function connectStream() {
   });
 
   es.addEventListener('chat_message', (e) => {
-    const { roomId, message, senderSessionId } = JSON.parse(e.data);
+    const payload = safeParseJson(e.data);
+    if (!payload?.message) return;
+    const { roomId, message, senderSessionId } = payload;
     if (roomId !== state.activeRoom) return;
     if (state.chatMessages.some((m) => m.id === message.id)) return;
     const isMine = senderSessionId === state.session?.id;
-    state.chatMessages.push({ ...message, isMine });
+    const enriched = { ...message, isMine };
+    state.chatMessages.push(enriched);
     if (state.tab === 'chat') {
-      const container = $('#chatMessages');
-      if (container) {
-        container.insertAdjacentHTML('beforeend', renderChatMessage({ ...message, isMine }));
-        bindChatMessageActions();
-        scrollChatBottom('chatMessages');
-      }
+      appendChatMessageToDom(enriched);
     }
   });
 
   es.addEventListener('chat_reaction', (e) => {
-    const { roomId, msgId, reactions } = JSON.parse(e.data);
-    if (roomId !== state.activeRoom) return;
-    const msg = state.chatMessages.find((m) => m.id === msgId);
-    if (msg) {
-      msg.reactions = reactions;
-      if (state.tab === 'chat') render();
-    }
+    const payload = safeParseJson(e.data);
+    if (!payload || payload.roomId !== state.activeRoom) return;
+    patchChatMessageReactions(payload.msgId, payload.reactions);
   });
 
   es.addEventListener('chat_hidden', (e) => {
-    const { roomId, msgId } = JSON.parse(e.data);
-    if (roomId !== state.activeRoom) return;
-    state.chatMessages = state.chatMessages.filter((m) => m.id !== msgId);
-    if (state.tab === 'chat') render();
+    const payload = safeParseJson(e.data);
+    if (!payload || payload.roomId !== state.activeRoom) return;
+    state.chatMessages = state.chatMessages.filter((m) => m.id !== payload.msgId);
+    if (state.tab === 'chat') {
+      $(`[data-msg-id="${CSS.escape(payload.msgId)}"]`)?.remove();
+    }
   });
 
   es.addEventListener('note_reply', () => {
@@ -1210,7 +1487,9 @@ function connectStream() {
   });
 
   es.addEventListener('dm_message', (e) => {
-    const { threadId, thread } = JSON.parse(e.data);
+    const payload = safeParseJson(e.data);
+    if (!payload) return;
+    const { threadId, thread } = payload;
     const viewingThis = state.tab === 'inbox' && state.inboxTab === 'dms' && state.activeThreadId === threadId;
     if (viewingThis) {
       api.getThread(threadId).then((res) => {
@@ -1221,7 +1500,7 @@ function connectStream() {
     } else {
       state.unreadChats += 1;
       updateHeaderAndPresence();
-      toast(`New anonymous DM from ${thread.partnerAlias}!`, 'success');
+      toast(`New anonymous DM from ${thread?.partnerAlias || 'a neighbor'}!`, 'success');
       if (state.tab === 'inbox') loadInbox();
     }
   });
@@ -1253,6 +1532,7 @@ async function init() {
     state.geo = data.geo;
     state.config = data.config;
     state.stats = data.stats;
+    state.highlights = data.highlights || [];
     state.presence = data.presence;
     state.unreadChats = data.unreadChats || 0;
     state.ready = true;
@@ -1262,11 +1542,12 @@ async function init() {
   } catch (err) {
     $('#mainContent').innerHTML = `
       <div class="empty-state" style="margin-top:2rem;">
-        <h3>Could not connect to Karavali Drift</h3>
+        <h3>Could not connect to Kudla2Udupi</h3>
         <p>${esc(err.message)}</p>
-        <button class="btn btn-primary" type="button" onclick="location.reload()">Retry</button>
+        <button class="btn btn-primary" type="button" id="retryBootBtn">Retry</button>
       </div>
     `;
+    $('#retryBootBtn')?.addEventListener('click', () => location.reload());
   }
 }
 

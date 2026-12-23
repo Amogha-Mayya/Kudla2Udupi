@@ -3,23 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Karavali Drift — Anonymous Notes & Chat for Tulunadu</title>
-  <meta name="description" content="Leave an anonymous message, open a note matched by location, and chat live with people across Udupi, Mangalore, and Kasaragod." />
+  <title>Kudla2Udupi — Anonymous Notes &amp; Chat for Tulunadu</title>
+  <meta name="description" content="Kudla2Udupi (Mangalore2Udupi) — leave an anonymous note, open a message matched to your town, and chat live across Udupi, Mangalore, and Kasaragod." />
+  <meta name="theme-color" content="#0E5A6B" />
+  <meta property="og:title" content="Kudla2Udupi — Mangalore2Udupi Anonymous Notes &amp; Chat" />
+  <meta property="og:description" content="Anonymous IP-matched notes and real-time coastal chat rooms for Udupi, Manipal, Mangalore, Kundapura, Karkala, Puttur, and Kasaragod." />
+  <meta property="og:type" content="website" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230E5A6B'/%3E%3Cpath d='M7 20.5c2.5-2.8 5-2.8 7.5 0s5 2.8 7.5 0 4.5-2.8 7 0' stroke='%23FAF7F2' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230E5A6B'/%3E%3Cpath d='M8 21.5c3-4 6.5-4 10-4s7 0 10-4' stroke='%23F4CFA8' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='9.5' cy='19' r='2.4' fill='%23FAF7F2'/%3E%3Ccircle cx='26.5' cy='14' r='2.4' fill='%23FAF7F2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <div class="topbar-inner">
-        <button class="brand" id="brandBtn" type="button" aria-label="Karavali Drift home">
+        <button class="brand" id="brandBtn" type="button" aria-label="Kudla2Udupi home">
           <span class="brand-mark" id="brandMark"></span>
           <span class="brand-text">
-            <strong>Karavali Drift</strong>
-            <small>Udupi • Mangalore • Kasaragod</small>
+            <strong>Kudla2Udupi</strong>
+            <small>Mangalore2Udupi • Kasaragod • Tulunadu</small>
           </span>
         </button>
 
@@ -48,7 +52,7 @@
             <span class="zone-dot" id="zoneDot"></span>
             <span class="zone-pill-text" id="zonePillText">Detecting…</span>
           </button>
-          <button class="icon-btn" id="privacyBtn" type="button" aria-label="Privacy and IP matching info" title="How IP matching & privacy work">
+          <button class="icon-btn" id="privacyBtn" type="button" aria-label="Privacy and IP matching info" title="How IP matching &amp; privacy work">
             <span data-icon="shield"></span>
           </button>
         </div>
@@ -68,10 +72,10 @@
 
     <footer class="footer">
       <div class="footer-inner">
-        <p><strong>Karavali Drift</strong> — Built for Tulunadu. Zero accounts, zero raw IP storage.</p>
+        <p><strong>Kudla2Udupi</strong> (Mangalore2Udupi) — Built for Tulunadu. Zero accounts, zero raw IP storage.</p>
         <div class="footer-links">
-          <span class="presence-inline"><span class="live-dot"></span> <span id="footerOnline">1</span> online across the coast</span>
-          <button class="link-btn" id="footerPrivacyBtn" type="button">Privacy & IP Matching</button>
+          <span class="presence-inline"><span class="live-dot"></span> <span id="footerStatusText">11 towns active</span></span>
+          <button class="link-btn" id="footerPrivacyBtn" type="button">Privacy &amp; IP Matching</button>
         </div>
       </div>
     </footer>
