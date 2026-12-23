@@ -1,10 +1,11 @@
-import { api } from './api.js';
+import { api, isStaticPreview } from './api.js';
 import { icons } from './icons.js';
 
 const APP_TITLE_BASE = 'Kudla2Udupi — Anonymous Notes & Chat for Tulunadu';
 
 const state = {
   ready: false,
+  isDemo: false,
   tab: 'drift',
   inboxTab: 'mine',
   session: null,
@@ -126,11 +127,18 @@ function updateHeaderAndPresence() {
   if (state.geo?.effectiveZoneName) {
     pillText.textContent = state.geo.effectiveZoneName;
     dot.className = `zone-dot ${state.geo.verification === 'ip_verified' ? 'is-verified' : 'is-manual'}`;
-    banner.hidden = true;
+    if (state.isDemo) {
+      banner.hidden = false;
+      bannerText.innerHTML = '<strong>GitHub Pages Preview</strong> — interactive demo saved in this browser. Run <code>npm start</code> or deploy the Node server for live multi-user chat.';
+      $('#localBannerBtn').hidden = true;
+    } else {
+      banner.hidden = true;
+    }
   } else {
     pillText.textContent = 'Pick Town';
     dot.className = 'zone-dot';
     banner.hidden = false;
+    $('#localBannerBtn').hidden = false;
     bannerText.textContent = state.geo?.isLocal
       ? 'Running on local network — choose your Tulunadu town (Udupi, Mangalore, etc.) to match notes.'
       : `Detected IP near ${state.geo?.detectedCity || 'outside Tulunadu'} — pick your Tulunadu town to join.`;
@@ -1261,6 +1269,11 @@ function bindViewEvents() {
         if (!state.chatMessages.some((m) => m.id === res.message.id)) {
           state.chatMessages.push(res.message);
           appendChatMessageToDom(res.message);
+          if (state.isDemo) {
+            state.stats.totalChatMessages = (state.stats.totalChatMessages || 0) + 1;
+            state.stats.chatByRoom[state.activeRoom] = (state.stats.chatByRoom[state.activeRoom] || 0) + 1;
+            patchStatsInPlace();
+          }
         }
         input.focus();
       } catch (err) {
@@ -1414,6 +1427,7 @@ async function switchTab(tab) {
 }
 
 function connectStream() {
+  if (state.isDemo || isStaticPreview()) return;
   if (state.eventSource) {
     try { state.eventSource.close(); } catch { /* ignore */ }
   }
@@ -1528,6 +1542,7 @@ async function init() {
 
   try {
     const data = await api.bootstrap();
+    state.isDemo = Boolean(data.isDemo || isStaticPreview());
     state.session = data.session;
     state.geo = data.geo;
     state.config = data.config;

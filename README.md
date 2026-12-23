@@ -14,6 +14,12 @@
   <img src="https://img.shields.io/badge/License-MIT-526367?style=flat-square" alt="MIT License" />
 </p>
 
+<p align="center">
+  <a href="https://amogha-mayya.github.io/Kudla2Udupi/"><strong>Live Preview on GitHub Pages →</strong></a>
+</p>
+
+> **GitHub Pages vs Full Live Server:** GitHub Pages only hosts static files, so the [live preview](https://amogha-mayya.github.io/Kudla2Udupi/) automatically switches to a browser-local demo (`localStorage`, no cross-user sync or 1-on-1 DMs). For full multi-user real-time chat, SSE events, and IP-matched persistence across visitors, run `npm start` or deploy `server.js` on Render (`render.yaml` included), Railway, or Fly.io.
+
 ---
 
 ## Why Kudla2Udupi?
@@ -102,8 +108,8 @@ flowchart LR
 **Prerequisites:** Node.js `18+` (no `npm install` needed — zero external dependencies!).
 
 ```bash
-git clone https://github.com/<your-username>/kudla2udupi.git
-cd kudla2udupi
+git clone https://github.com/Amogha-Mayya/Kudla2Udupi.git
+cd Kudla2Udupi
 npm start
 ```
 
