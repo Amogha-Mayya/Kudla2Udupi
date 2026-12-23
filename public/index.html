@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karavali Drift — Anonymous Notes & Chat for Tulunadu</title>
+  <meta name="description" content="Leave an anonymous message, open a note matched by location, and chat live with people across Udupi, Mangalore, and Kasaragod." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230E5A6B'/%3E%3Cpath d='M7 20.5c2.5-2.8 5-2.8 7.5 0s5 2.8 7.5 0 4.5-2.8 7 0' stroke='%23FAF7F2' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button class="brand" id="brandBtn" type="button" aria-label="Karavali Drift home">
+          <span class="brand-mark" id="brandMark"></span>
+          <span class="brand-text">
+            <strong>Karavali Drift</strong>
+            <small>Udupi • Mangalore • Kasaragod</small>
+          </span>
+        </button>
+
+        <nav class="nav-tabs" aria-label="Primary">
+          <button class="nav-tab is-active" data-tab="drift" type="button">
+            <span class="nav-icon" data-icon="drift"></span>
+            <span>Drift</span>
+          </button>
+          <button class="nav-tab" data-tab="chat" type="button">
+            <span class="nav-icon" data-icon="chat"></span>
+            <span>Live Chat</span>
+          </button>
+          <button class="nav-tab" data-tab="inbox" type="button">
+            <span class="nav-icon" data-icon="inbox"></span>
+            <span>Inbox</span>
+            <span class="badge-count" id="navInboxBadge" hidden>0</span>
+          </button>
+          <button class="nav-tab" data-tab="wall" type="button">
+            <span class="nav-icon" data-icon="wall"></span>
+            <span>Coastal Wall</span>
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button class="zone-pill" id="zonePillBtn" type="button" title="Your IP-matched Tulunadu town">
+            <span class="zone-dot" id="zoneDot"></span>
+            <span class="zone-pill-text" id="zonePillText">Detecting…</span>
+          </button>
+          <button class="icon-btn" id="privacyBtn" type="button" aria-label="Privacy and IP matching info" title="How IP matching & privacy work">
+            <span data-icon="shield"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="local-banner" id="localBanner" hidden>
+      <div class="local-banner-inner">
+        <p id="localBannerText">Pick your Tulunadu town to match notes accurately.</p>
+        <button class="btn btn-sm btn-primary" id="localBannerBtn" type="button">Choose Town</button>
+      </div>
+    </div>
+
+    <main class="main-content" id="mainContent">
+      <!-- Dynamic view content rendered by app.js -->
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <p><strong>Karavali Drift</strong> — Built for Tulunadu. Zero accounts, zero raw IP storage.</p>
+        <div class="footer-links">
+          <span class="presence-inline"><span class="live-dot"></span> <span id="footerOnline">1</span> online across the coast</span>
+          <button class="link-btn" id="footerPrivacyBtn" type="button">Privacy & IP Matching</button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Mobile bottom navigation -->
+    <nav class="mobile-nav" aria-label="Mobile Navigation">
+      <button class="mobile-tab is-active" data-tab="drift" type="button">
+        <span data-icon="drift"></span>
+        <span>Drift</span>
+      </button>
+      <button class="mobile-tab" data-tab="chat" type="button">
+        <span data-icon="chat"></span>
+        <span>Chat</span>
+      </button>
+      <button class="mobile-tab" data-tab="inbox" type="button">
+        <span data-icon="inbox"></span>
+        <span>Inbox</span>
+        <span class="badge-dot" id="mobileInboxDot" hidden></span>
+      </button>
+      <button class="mobile-tab" data-tab="wall" type="button">
+        <span data-icon="wall"></span>
+        <span>Wall</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Root -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal-card" id="modalCard" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
